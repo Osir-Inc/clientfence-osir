@@ -22,6 +22,33 @@ use ClientFence\InformationException;
 class Client extends \ClientFence\Api\AbstractApi
 {
     /**
+     * Whether the DNS page exists for this order, so a theme can show its link only for domains
+     * OSIR manages. False for every other registrar, for Test Mode, for an inactive order and for
+     * an order that is not this client's - never an error, because it is asked while rendering.
+     *
+     * @param array{order_id: int|string} $data
+     */
+    public function dns_available(array $data): bool
+    {
+        try {
+            return $this->osir()->dnsManaged($this->order($data));
+        } catch (InformationException) {
+            // The ordinary answers: not this client's order, not usable, no order id.
+            return false;
+        } catch (\Throwable $e) {
+            // Anything else is a fault - a missing adapter library, a half-finished upload - and it
+            // would otherwise take the DNS link away from every client with nothing to show why.
+            $di = $this->getDi();
+            $logger = $di instanceof \Pimple\Container ? $di['logger'] : null;
+            if ($logger instanceof \ClientFence\Log) {
+                $logger->log('OSIR: deciding whether a DNS link belongs on this order failed: ' . $e->getMessage(), \ClientFence\Log::ERR);
+            }
+
+            return false;
+        }
+    }
+
+    /**
      * Zone state and every record of the domain.
      *
      * @param array{order_id: int|string} $data
